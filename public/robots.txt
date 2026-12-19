@@ -1,0 +1,5 @@
+# Cloudflare prepends my AI-crawler rules to this file, so the live version is longer.
+User-agent: *
+Allow: /
+
+Sitemap: https://oluekundayo.com/sitemap.xml

@@ -1,29 +1,34 @@
 // Plain JavaScript: type-checking Node imports would need @types/node.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
+const SITE = 'https://oluekundayo.com';
+
 let outDir;
-let html;
 let headers;
 
 // Builds the site afresh, so a stale dist/ can't make these tests pass.
 beforeAll(() => {
-	outDir = mkdtempSync(join(tmpdir(), 'security-headers-'));
+	outDir = mkdtempSync(join(tmpdir(), 'site-build-'));
 	execFileSync(process.execPath, ['node_modules/astro/bin/astro.mjs', 'build', '--outDir', outDir], {
 		env: { ...process.env, NODE_ENV: 'production' },
 		stdio: 'pipe',
 	});
-	html = readFileSync(join(outDir, 'index.html'), 'utf8');
-	headers = parseHeaders(readFileSync(join(outDir, '_headers'), 'utf8'));
+	headers = parseHeaders(readBuilt('_headers'));
 }, 60_000);
 
 afterAll(() => {
 	if (outDir) rmSync(outDir, { recursive: true, force: true });
 });
+
+/** Reads a file from the built site. */
+function readBuilt(file) {
+	return readFileSync(join(outDir, file), 'utf8');
+}
 
 /** Parses _headers into { path: { header: value } }. */
 function parseHeaders(text) {
@@ -42,10 +47,10 @@ function parseHeaders(text) {
 	return rules;
 }
 
-/** Reads the page's CSP <meta> tag into { directive: [sources] }. */
-function readCsp() {
+/** Reads a page's CSP <meta> tag into { directive: [sources] }. */
+function readCsp(html) {
 	const meta = html.match(/<meta http-equiv="content-security-policy" content="([^"]*)"/i);
-	expect(meta, 'the home page has no CSP <meta> tag').not.toBeNull();
+	expect(meta, 'the page has no CSP <meta> tag').not.toBeNull();
 
 	const directives = meta[1].replaceAll('&#39;', "'").split(';').map((part) => part.trim());
 	return Object.fromEntries(
@@ -56,8 +61,8 @@ function readCsp() {
 	);
 }
 
-test('the home page has a strict CSP', () => {
-	const csp = readCsp();
+test.each(['index.html', '404.html'])('%s has a strict CSP', (page) => {
+	const csp = readCsp(readBuilt(page));
 
 	expect(csp).toMatchObject({
 		'default-src': ["'self'"],
@@ -74,8 +79,9 @@ test('the home page has a strict CSP', () => {
 	}
 });
 
-test('the CSP allows every inline style and script on the home page', () => {
-	const csp = readCsp();
+test.each(['index.html', '404.html'])('the CSP allows every inline style and script in %s', (page) => {
+	const html = readBuilt(page);
+	const csp = readCsp(html);
 
 	for (const [, tag, attributes, content] of html.matchAll(/<(style|script)\b([^>]*)>(.*?)<\/\1>/gs)) {
 		if (/\ssrc=/.test(attributes)) continue;
@@ -100,4 +106,29 @@ test('_headers caches hashed assets forever', () => {
 	expect(headers['/_astro/*']).toMatchObject({
 		'Cache-Control': 'public, max-age=31536000, immutable',
 	});
+});
+
+test('the 404 page links home from its content', () => {
+	expect(readBuilt('404.html')).toMatch(/<main\b.*<a href="\/"[^>]*>.*<\/main>/s);
+});
+
+test('robots.txt allows all crawlers and points to the sitemap', () => {
+	const robots = readBuilt('robots.txt');
+
+	expect(robots).toMatch(/^User-agent: \*\nAllow: \/$/m);
+	expect(robots).not.toMatch(/^Disallow:/im);
+
+	const sitemap = robots.match(/^Sitemap: (.+)$/m)?.[1];
+	expect(sitemap).toBe(`${SITE}/sitemap.xml`);
+	expect(readBuilt(new URL(sitemap).pathname)).toContain('<urlset');
+});
+
+test('the sitemap lists every page except the 404', () => {
+	const listed = [...readBuilt('sitemap.xml').matchAll(/<loc>(.*?)<\/loc>/g)].map(([, url]) => url);
+	const built = readdirSync(outDir, { recursive: true })
+		.filter((file) => file.endsWith('.html') && file !== '404.html')
+		.map((file) => `${SITE}/${file.replace(/index\.html$/, '')}`);
+
+	expect(built).toContain(`${SITE}/`);
+	expect(listed.sort()).toEqual(built.sort());
 });
