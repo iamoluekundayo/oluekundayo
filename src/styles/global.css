@@ -1,0 +1,108 @@
+/* Component <style> blocks are unlayered, so they always win over these layers. */
+@layer reset, tokens, base;
+
+@layer reset {
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
+	}
+
+	* {
+		margin: 0;
+	}
+
+	img,
+	picture,
+	svg,
+	video {
+		display: block;
+		max-inline-size: 100%;
+		block-size: auto;
+	}
+}
+
+@layer tokens {
+	:root {
+		/* Follows the system theme; light-dark() picks the matching value. */
+		color-scheme: light dark;
+
+		--color-bg: light-dark(#fbfaf8, #161513);
+		--color-text: light-dark(#1f1d1a, #ece9e4);
+		--color-muted: light-dark(#625d55, #a8a299);
+		--color-border: light-dark(#dedad3, #37342f);
+		--color-accent: light-dark(#a0441e, #f0996f);
+
+		--font-body: system-ui, sans-serif;
+		--font-mono: ui-monospace, monospace;
+
+		--text-sm: 0.875rem;
+		--text-base: 1.0625rem;
+		--text-lg: 1.25rem;
+		--text-xl: 1.625rem;
+		--text-2xl: clamp(2rem, 1.5rem + 2.5vw, 3rem);
+
+		--space-xs: 0.5rem;
+		--space-sm: 1rem;
+		--space-md: 1.5rem;
+		--space-lg: 3rem;
+		--space-xl: 5rem;
+
+		--content-width: 42rem;
+	}
+}
+
+@layer base {
+	body {
+		min-block-size: 100dvh;
+		background: var(--color-bg);
+		color: var(--color-text);
+		font-family: var(--font-body);
+		font-size: var(--text-base);
+		line-height: 1.6;
+	}
+
+	h1,
+	h2,
+	h3 {
+		line-height: 1.2;
+		text-wrap: balance;
+	}
+
+	h1 {
+		font-size: var(--text-2xl);
+	}
+
+	h2 {
+		font-size: var(--text-xl);
+	}
+
+	h3 {
+		font-size: var(--text-lg);
+	}
+
+	a {
+		color: var(--color-accent);
+	}
+
+	code,
+	pre {
+		font-family: var(--font-mono);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 3px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: 0.01ms !important;
+			scroll-behavior: auto !important;
+		}
+	}
+}
